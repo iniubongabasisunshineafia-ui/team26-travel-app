@@ -136,12 +136,12 @@ app.delete('/api/itinerary/:id', async (req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// Serve static files from the React frontend build folder
-app.use(express.static(path.join(__dirname, 'frontend/build')));
+// serve frontend static files
+app.use(express.static(path.join(__dirname, '../frontend/build')));
 
-// Remove the app.get('(.*)', ...) block entirely and use this instead:
-app.get(/.*/, (req, res) => {
-  res.sendFile(path.join(__dirname, 'frontend/build', 'index.html'));
+// catch-all route: send any other requests to the react index.html
+app.get(/(.*)/, (req, res) => {
+  res.sendFile(path.join(__dirname, '../frontend/build/index.html'));
 });
 
 // serve frontend static files
