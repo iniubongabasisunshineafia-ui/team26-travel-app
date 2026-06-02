@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 
-function Dashboard({ API, activeTrip, refreshTrip }) {
+function Dashboard({ API, activeTrip, refreshTrip, user }) {
   const [crew, setCrew]             = useState([]);
   const [trips, setTrips]           = useState([]);
   const [balances, setBalances]     = useState([]);
@@ -11,12 +11,12 @@ function Dashboard({ API, activeTrip, refreshTrip }) {
   const [newMember, setNewMember]   = useState('');
   const [loading, setLoading]       = useState(true);
 
-  // ── LOAD ───────────────────────────────────────────────────────────────────
   const load = useCallback(async () => {
+    if (!user) return;
     try {
       const [usersRes, tripsRes] = await Promise.all([
         axios.get(`${API}/api/users`),
-        axios.get(`${API}/api/trips`),
+        axios.get(`${API}/api/trips/user/${user.id}`) // only load trips for this user
       ]);
 
       const users    = usersRes.data;
@@ -26,23 +26,16 @@ function Dashboard({ API, activeTrip, refreshTrip }) {
 
       const trip = allTrips[0] || null;
       if (trip) {
-        const { data: exps } = await axios.get(
-          `${API}/api/expenses/trip/${trip._id}`
-        );
-
-        // recent = latest 4 expenses
+        const { data: exps } = await axios.get(`${API}/api/expenses/trip/${trip._id}`);
         setRecent(exps.slice(0, 4));
 
-        // debt math — equal split
         const total     = exps.reduce((sum, e) => sum + e.amount, 0);
         const perPerson = users.length > 0 ? total / users.length : 0;
 
         const bal = {};
         users.forEach((u) => { bal[u._id] = { name: u.name, value: -perPerson }; });
         exps.forEach((e) => {
-          if (e.payer && bal[e.payer._id]) {
-            bal[e.payer._id].value += e.amount;
-          }
+          if (e.payer && bal[e.payer._id]) bal[e.payer._id].value += e.amount;
         });
         setBalances(Object.values(bal));
       } else {
@@ -50,30 +43,30 @@ function Dashboard({ API, activeTrip, refreshTrip }) {
         setRecent([]);
       }
     } catch (err) {
-      console.error('Dashboard load error:', err);
+      console.error('dashboard load error:', err);
     } finally {
       setLoading(false);
     }
-  }, [API]);
+  }, [API, user]);
 
   useEffect(() => { load(); }, [load]);
 
-  // ── HANDLERS ───────────────────────────────────────────────────────────────
   const handleAddTrip = async (e) => {
     e.preventDefault();
     if (!newTrip.trim()) return;
     try {
-      await axios.post(`${API}/api/trips/add`, { title: newTrip.trim() });
+      // tag the trip with the user's id
+      await axios.post(`${API}/api/trips/add`, { title: newTrip.trim(), owner: user.id });
       setNewTrip('');
       await refreshTrip();
       await load();
     } catch (err) {
-      alert('Failed to add trip. Is your server running?');
+      alert('failed to add trip. is your server running?');
     }
   };
 
   const handleCompleteTrip = async (id) => {
-    if (!window.confirm('Mark this trip as complete? This removes all its data.')) return;
+    if (!window.confirm('mark this trip as complete? this removes all its data.')) return;
     await axios.delete(`${API}/api/trips/${id}`);
     await refreshTrip();
     await load();
@@ -87,7 +80,7 @@ function Dashboard({ API, activeTrip, refreshTrip }) {
       setNewMember('');
       load();
     } catch (err) {
-      alert('Failed to add member. Is your server running?');
+      alert('failed to add member. is your server running?');
     }
   };
 
@@ -100,8 +93,6 @@ function Dashboard({ API, activeTrip, refreshTrip }) {
 
   return (
     <div>
-
-      {/* ── TRIPS & CREW ───────────────────────────────────────────────────── */}
       <div className="section" style={{ paddingBottom: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
           <span className="section-label" style={{ margin: 0 }}>trips & crew</span>
@@ -117,9 +108,7 @@ function Dashboard({ API, activeTrip, refreshTrip }) {
               <input className="input" value={newTrip} onChange={(e) => setNewTrip(e.target.value)} placeholder="trip name..." />
               <button className="btn" type="submit">add</button>
             </form>
-
             <div className="divider" />
-
             <div className="manage-label">add crew member</div>
             <form onSubmit={handleAddMember} className="input-row" style={{ marginTop: 0, paddingTop: 0, borderTop: 'none' }}>
               <input className="input" value={newMember} onChange={(e) => setNewMember(e.target.value)} placeholder="name..." />
@@ -141,7 +130,6 @@ function Dashboard({ API, activeTrip, refreshTrip }) {
 
       <div className="divider" style={{ margin: '16px 24px' }} />
 
-      {/* ── WHO OWES WHAT ──────────────────────────────────────────────────── */}
       <div className="section" style={{ paddingTop: 0 }}>
         <p className="section-label">who owes what</p>
         {!activeTrip
@@ -161,7 +149,6 @@ function Dashboard({ API, activeTrip, refreshTrip }) {
 
       <div className="divider" style={{ margin: '0 24px' }} />
 
-      {/* ── RECENT TRANSACTIONS ────────────────────────────────────────────── */}
       <div className="section">
         <p className="section-label">recent transactions</p>
         {recent.length === 0
@@ -182,7 +169,6 @@ function Dashboard({ API, activeTrip, refreshTrip }) {
 
       <div className="divider" style={{ margin: '0 24px' }} />
 
-      {/* ── THE CREW ───────────────────────────────────────────────────────── */}
       <div className="section">
         <p className="section-label">the crew</p>
         {crew.length === 0
@@ -195,7 +181,6 @@ function Dashboard({ API, activeTrip, refreshTrip }) {
           ))
         }
       </div>
-
     </div>
   );
 }

@@ -8,21 +8,20 @@ import './App.css';
 const API = '';
 
 function App() {
-  // ── AUTH STATE ─────────────────────────────────────────────────────────────
   const [user, setUser]           = useState(null);
-  const [authMode, setAuthMode]   = useState('login'); // toggles between login and register
+  const [authMode, setAuthMode]   = useState('login'); 
   const [authError, setAuthError] = useState('');
   const [form, setForm]           = useState({ name: '', username: '', age: '', password: '', hint: '' });
 
-  // ── APP STATE ──────────────────────────────────────────────────────────────
   const [page, setPage]             = useState('dashboard');
   const [activeTrip, setActiveTrip] = useState(null);
   const [loading, setLoading]       = useState(true);
 
-  // ── LOAD ACTIVE TRIP ───────────────────────────────────────────────────────
+  // only fetch trips owned by this user
   const refreshTrip = useCallback(async () => {
+    if (!user) return;
     try {
-      const { data } = await axios.get(`${API}/api/trips`);
+      const { data } = await axios.get(`${API}/api/trips/user/${user.id}`);
       setActiveTrip(data.length > 0 ? data[0] : null);
     } catch (err) {
       console.error('failed to load trips:', err);
@@ -30,13 +29,12 @@ function App() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => { 
     if (user) refreshTrip(); 
   }, [refreshTrip, user]);
 
-  // ── AUTH HANDLERS ──────────────────────────────────────────────────────────
   const handleAuth = async (e) => {
     e.preventDefault();
     setAuthError('');
@@ -47,8 +45,8 @@ function App() {
         : { username: form.username, password: form.password };
 
       const { data } = await axios.post(`${API}${endpoint}`, payload);
-      setUser(data.user); // logs the user in!
-      setForm({ name: '', username: '', age: '', password: '', hint: '' }); // clears form
+      setUser(data.user); 
+      setForm({ name: '', username: '', age: '', password: '', hint: '' }); 
     } catch (err) {
       setAuthError(err.response?.data?.error || 'authentication failed');
     }
@@ -57,34 +55,26 @@ function App() {
   const handleLogout = () => {
     setUser(null);
     setPage('dashboard');
+    setActiveTrip(null);
   };
 
-  // ── RENDER: UNAUTHENTICATED (LOGIN/REGISTER SCREEN) ────────────────────────
   if (!user) {
     return (
       <div className="app">
         <header className="header">
-          <div className="header-top">
-            <span className="app-name">akhuttrips</span>
-          </div>
+          <div className="header-top"><span className="app-name">akhuttrips</span></div>
           <div className="trip-name no-trip">welcome to the crew</div>
         </header>
-
         <div className="section" style={{ marginTop: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
             <span className="section-label" style={{ margin: 0 }}>
               {authMode === 'login' ? 'sign in' : 'register'}
             </span>
-            <button className="btn-text" onClick={() => {
-              setAuthMode(authMode === 'login' ? 'register' : 'login');
-              setAuthError('');
-            }}>
+            <button className="btn-text" onClick={() => { setAuthMode(authMode === 'login' ? 'register' : 'login'); setAuthError(''); }}>
               {authMode === 'login' ? 'create account' : 'have an account?'}
             </button>
           </div>
-
           {authError && <p className="empty" style={{ color: '#ff4d4d', marginBottom: '16px', textAlign: 'left' }}>{authError}</p>}
-
           <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {authMode === 'register' && (
               <>
@@ -106,10 +96,8 @@ function App() {
     );
   }
 
-  // ── RENDER: AUTHENTICATED (MAIN APP) ───────────────────────────────────────
   return (
     <div className="app">
-      {/* ── HEADER ─────────────────────────────────────────── */}
       <header className="header">
         <div className="header-top">
           <span className="app-name">akhuttrips</span>
@@ -120,56 +108,19 @@ function App() {
         </div>
       </header>
 
-      {/* ── PAGES ──────────────────────────────────────────── */}
-      {page === 'dashboard' && (
-        <Dashboard
-          API={API}
-          activeTrip={activeTrip}
-          refreshTrip={refreshTrip}
-        />
-      )}
-      {page === 'expenses' && (
-        <Expenses API={API} activeTrip={activeTrip} />
-      )}
-      {page === 'itinerary' && (
-        <Itinerary API={API} activeTrip={activeTrip} />
-      )}
+      {page === 'dashboard' && <Dashboard API={API} activeTrip={activeTrip} refreshTrip={refreshTrip} user={user} />}
+      {page === 'expenses' && <Expenses API={API} activeTrip={activeTrip} />}
+      {page === 'itinerary' && <Itinerary API={API} activeTrip={activeTrip} />}
 
-      {/* ── BOTTOM NAV ─────────────────────────────────────── */}
       <nav className="nav">
-        <button
-          className={`nav-btn ${page === 'dashboard' ? 'active' : ''}`}
-          onClick={() => setPage('dashboard')}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <rect x="3" y="3" width="7" height="7" rx="1" />
-            <rect x="14" y="3" width="7" height="7" rx="1" />
-            <rect x="3" y="14" width="7" height="7" rx="1" />
-            <rect x="14" y="14" width="7" height="7" rx="1" />
-          </svg>
-          home
+        <button className={`nav-btn ${page === 'dashboard' ? 'active' : ''}`} onClick={() => setPage('dashboard')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></svg> home
         </button>
-
-        <button
-          className={`nav-btn ${page === 'expenses' ? 'active' : ''}`}
-          onClick={() => setPage('expenses')}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 7v10M9 9.5c0-1.1.9-2 2-2h2a2 2 0 0 1 0 4h-2a2 2 0 0 0 0 4h2a2 2 0 0 0 2-2" />
-          </svg>
-          expenses
+        <button className={`nav-btn ${page === 'expenses' ? 'active' : ''}`} onClick={() => setPage('expenses')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="9" /><path d="M12 7v10M9 9.5c0-1.1.9-2 2-2h2a2 2 0 0 1 0 4h-2a2 2 0 0 0 0 4h2a2 2 0 0 0 2-2" /></svg> expenses
         </button>
-
-        <button
-          className={`nav-btn ${page === 'itinerary' ? 'active' : ''}`}
-          onClick={() => setPage('itinerary')}
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <rect x="3" y="4" width="18" height="18" rx="2" />
-            <path d="M16 2v4M8 2v4M3 10h18" />
-          </svg>
-          itinerary
+        <button className={`nav-btn ${page === 'itinerary' ? 'active' : ''}`} onClick={() => setPage('itinerary')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg> itinerary
         </button>
       </nav>
     </div>

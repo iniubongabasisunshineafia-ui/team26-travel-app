@@ -21,9 +21,7 @@ mongoose
   .then(() => console.log('✓ Connected to MongoDB Atlas'))
   .catch((err) => console.error('✗ DB connection failed:', err));
 
-
 // ─── MODELS ──────────────────────────────────────────────────────────────────
-// upgraded user model for auth
 const User = mongoose.model(
   'User',
   new mongoose.Schema({ 
@@ -37,7 +35,10 @@ const User = mongoose.model(
 
 const Trip = mongoose.model(
   'Trip',
-  new mongoose.Schema({ title: { type: String, required: true } }, { timestamps: true })
+  new mongoose.Schema({ 
+    title: { type: String, required: true },
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true } // tie trip to user
+  }, { timestamps: true })
 );
 
 const Expense = mongoose.model(
@@ -69,9 +70,7 @@ const Itinerary = mongoose.model(
 app.post('/api/users/register', async (req, res) => {
   try {
     const { name, username, age, password, passwordHint } = req.body;
-    
     if (age < 17) return res.status(400).json({ error: "you must be older than 16 to use this app." });
-    
     const existingUser = await User.findOne({ username: username.toLowerCase() });
     if (existingUser) return res.status(400).json({ error: "username is already taken." });
 
@@ -84,15 +83,12 @@ app.post('/api/users/register', async (req, res) => {
 
     const token = jwt.sign({ id: newUser._id }, JWT_SECRET, { expiresIn: "30d" });
     res.status(201).json({ token, user: { id: newUser._id, name: newUser.name, username: newUser.username } });
-  } catch (e) { 
-    res.status(500).json({ error: "server error during registration." }); 
-  }
+  } catch (e) { res.status(500).json({ error: "server error during registration." }); }
 });
 
 app.post('/api/users/login', async (req, res) => {
   try {
     const { username, password } = req.body;
-    
     const user = await User.findOne({ username: username.toLowerCase() });
     if (!user) return res.status(400).json({ error: "account not found. check your username." });
 
@@ -101,9 +97,7 @@ app.post('/api/users/login', async (req, res) => {
 
     const token = jwt.sign({ id: user._id }, JWT_SECRET, { expiresIn: "30d" });
     res.status(200).json({ token, user: { id: user._id, name: user.name, username: user.username } });
-  } catch (e) { 
-    res.status(500).json({ error: "server error during login." }); 
-  }
+  } catch (e) { res.status(500).json({ error: "server error during login." }); }
 });
 
 app.get('/api/users', async (req, res) => {
@@ -116,13 +110,13 @@ app.delete('/api/users/:id', async (req, res) => {
     await User.findByIdAndDelete(req.params.id);
     await Expense.deleteMany({ payer: req.params.id });
     res.sendStatus(200);
-  }
-  catch (e) { res.status(500).json({ error: e.message }); }
+  } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // ─── TRIP ROUTES ─────────────────────────────────────────────────────────────
-app.get('/api/trips', async (req, res) => {
-  try { res.json(await Trip.find().sort({ createdAt: -1 })); }
+// ONLY get trips for the logged-in user
+app.get('/api/trips/user/:userId', async (req, res) => {
+  try { res.json(await Trip.find({ owner: req.params.userId }).sort({ createdAt: -1 })); }
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -140,55 +134,31 @@ app.delete('/api/trips/:id', async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// ─── EXPENSE ROUTES ──────────────────────────────────────────────────────────
+// ─── EXPENSE & ITINERARY ROUTES (unchanged) ──────────────────────────────────
 app.get('/api/expenses/trip/:id', async (req, res) => {
-  try {
-    res.json(
-      await Expense.find({ trip: req.params.id })
-        .populate('payer')
-        .sort({ createdAt: -1 })
-    );
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  try { res.json(await Expense.find({ trip: req.params.id }).populate('payer').sort({ createdAt: -1 })); } 
+  catch (e) { res.status(500).json({ error: e.message }); }
 });
-
 app.post('/api/expenses/add', async (req, res) => {
-  try { res.status(201).json(await Expense.create(req.body)); }
-  catch (e) { res.status(400).json({ error: e.message }); }
+  try { res.status(201).json(await Expense.create(req.body)); } catch (e) { res.status(400).json({ error: e.message }); }
 });
-
 app.delete('/api/expenses/:id', async (req, res) => {
-  try { await Expense.findByIdAndDelete(req.params.id); res.sendStatus(200); }
-  catch (e) { res.status(500).json({ error: e.message }); }
+  try { await Expense.findByIdAndDelete(req.params.id); res.sendStatus(200); } catch (e) { res.status(500).json({ error: e.message }); }
 });
-
-// ─── ITINERARY ROUTES ────────────────────────────────────────────────────────
 app.get('/api/itinerary/trip/:id', async (req, res) => {
-  try {
-    res.json(
-      await Itinerary.find({ trip: req.params.id }).sort({ createdAt: 1 })
-    );
-  } catch (e) { res.status(500).json({ error: e.message }); }
+  try { res.json(await Itinerary.find({ trip: req.params.id }).sort({ createdAt: 1 })); } catch (e) { res.status(500).json({ error: e.message }); }
 });
-
 app.post('/api/itinerary/add', async (req, res) => {
-  try { res.status(201).json(await Itinerary.create(req.body)); }
-  catch (e) { res.status(400).json({ error: e.message }); }
+  try { res.status(201).json(await Itinerary.create(req.body)); } catch (e) { res.status(400).json({ error: e.message }); }
 });
-
 app.delete('/api/itinerary/:id', async (req, res) => {
-  try { await Itinerary.findByIdAndDelete(req.params.id); res.sendStatus(200); }
-  catch (e) { res.status(500).json({ error: e.message }); }
+  try { await Itinerary.findByIdAndDelete(req.params.id); res.sendStatus(200); } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 // ─── FRONTEND DEPLOYMENT ─────────────────────────────────────────────────────
 app.use(express.static(path.join(__dirname, '../frontend/build')));
-
 app.use((req, res, next) => {
-  if (req.path.startsWith('/api')) {
-    return next();
-  }
+  if (req.path.startsWith('/api')) return next();
   res.sendFile(path.join(__dirname, '../frontend/build/index.html'));
 });
-
-// ─── START ───────────────────────────────────────────────────────────────────
 app.listen(5000, () => console.log('✓ Server running on port 5000'));
