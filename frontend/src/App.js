@@ -8,31 +8,112 @@ import './App.css';
 const API = '';
 
 function App() {
-  const [page, setPage]           = useState('dashboard');
-  const [activeTrip, setActiveTrip] = useState(null);
-  const [loading, setLoading]     = useState(true);
+  // ── AUTH STATE ─────────────────────────────────────────────────────────────
+  const [user, setUser]           = useState(null);
+  const [authMode, setAuthMode]   = useState('login'); // toggles between login and register
+  const [authError, setAuthError] = useState('');
+  const [form, setForm]           = useState({ name: '', username: '', age: '', password: '', hint: '' });
 
-  // ── Single source of truth for active trip ─────────────────────────────
+  // ── APP STATE ──────────────────────────────────────────────────────────────
+  const [page, setPage]             = useState('dashboard');
+  const [activeTrip, setActiveTrip] = useState(null);
+  const [loading, setLoading]       = useState(true);
+
+  // ── LOAD ACTIVE TRIP ───────────────────────────────────────────────────────
   const refreshTrip = useCallback(async () => {
     try {
       const { data } = await axios.get(`${API}/api/trips`);
       setActiveTrip(data.length > 0 ? data[0] : null);
     } catch (err) {
-      console.error('Failed to load trips:', err);
+      console.error('failed to load trips:', err);
       setActiveTrip(null);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => { refreshTrip(); }, [refreshTrip]);
+  useEffect(() => { 
+    if (user) refreshTrip(); 
+  }, [refreshTrip, user]);
 
+  // ── AUTH HANDLERS ──────────────────────────────────────────────────────────
+  const handleAuth = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    try {
+      const endpoint = authMode === 'register' ? '/api/users/register' : '/api/users/login';
+      const payload = authMode === 'register'
+        ? { name: form.name, username: form.username, age: Number(form.age), password: form.password, passwordHint: form.hint }
+        : { username: form.username, password: form.password };
+
+      const { data } = await axios.post(`${API}${endpoint}`, payload);
+      setUser(data.user); // logs the user in!
+      setForm({ name: '', username: '', age: '', password: '', hint: '' }); // clears form
+    } catch (err) {
+      setAuthError(err.response?.data?.error || 'authentication failed');
+    }
+  };
+
+  const handleLogout = () => {
+    setUser(null);
+    setPage('dashboard');
+  };
+
+  // ── RENDER: UNAUTHENTICATED (LOGIN/REGISTER SCREEN) ────────────────────────
+  if (!user) {
+    return (
+      <div className="app">
+        <header className="header">
+          <div className="header-top">
+            <span className="app-name">akhuttrips</span>
+          </div>
+          <div className="trip-name no-trip">welcome to the crew</div>
+        </header>
+
+        <div className="section" style={{ marginTop: '24px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <span className="section-label" style={{ margin: 0 }}>
+              {authMode === 'login' ? 'sign in' : 'register'}
+            </span>
+            <button className="btn-text" onClick={() => {
+              setAuthMode(authMode === 'login' ? 'register' : 'login');
+              setAuthError('');
+            }}>
+              {authMode === 'login' ? 'create account' : 'have an account?'}
+            </button>
+          </div>
+
+          {authError && <p className="empty" style={{ color: '#ff4d4d', marginBottom: '16px', textAlign: 'left' }}>{authError}</p>}
+
+          <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {authMode === 'register' && (
+              <>
+                <input className="input" placeholder="full name..." value={form.name} onChange={e => setForm({...form, name: e.target.value})} required />
+                <input className="input" type="number" placeholder="age (17+)..." value={form.age} onChange={e => setForm({...form, age: e.target.value})} required />
+              </>
+            )}
+            <input className="input" placeholder="username..." value={form.username} onChange={e => setForm({...form, username: e.target.value})} required />
+            <input className="input" type="password" placeholder="password..." value={form.password} onChange={e => setForm({...form, password: e.target.value})} required />
+            {authMode === 'register' && (
+              <input className="input" placeholder="password hint (e.g. favourite food)..." value={form.hint} onChange={e => setForm({...form, hint: e.target.value})} required />
+            )}
+            <button className="btn" type="submit" style={{ marginTop: '8px' }}>
+              {authMode === 'login' ? 'enter' : 'join crew'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  // ── RENDER: AUTHENTICATED (MAIN APP) ───────────────────────────────────────
   return (
     <div className="app">
       {/* ── HEADER ─────────────────────────────────────────── */}
       <header className="header">
         <div className="header-top">
           <span className="app-name">akhuttrips</span>
+          <button className="btn-text" onClick={handleLogout}>logout</button>
         </div>
         <div className={`trip-name ${!activeTrip ? 'no-trip' : ''}`}>
           {loading ? '...' : activeTrip ? activeTrip.title : 'no active trip'}
