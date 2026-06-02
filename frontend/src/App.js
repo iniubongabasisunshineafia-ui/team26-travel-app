@@ -5,7 +5,7 @@ import Expenses from './pages/Expenses';
 import Itinerary from './pages/Itinerary';
 import './App.css';
 
-const API = 'http://localhost:5000';
+const API = ''/api/trips/add'';
 
 function App() {
   const [page, setPage]           = useState('dashboard');
