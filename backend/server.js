@@ -136,8 +136,6 @@ app.delete('/api/itinerary/:id', async (req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-const path = require('path');
-
 // Serve static files from the React frontend build folder
 app.use(express.static(path.join(__dirname, 'frontend/build')));
 
