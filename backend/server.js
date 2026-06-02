@@ -136,19 +136,15 @@ app.delete('/api/itinerary/:id', async (req, res) => {
   catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// ─── FRONTEND DEPLOYMENT ─────────────────────────────────────────────────────
 // serve frontend static files
 app.use(express.static(path.join(__dirname, '../frontend/build')));
 
-// catch-all route: send any other requests to the react index.html
-app.get(/(.*)/, (req, res) => {
-  res.sendFile(path.join(__dirname, '../frontend/build/index.html'));
-});
-
-// serve frontend static files
-app.use(express.static(path.join(__dirname, '../frontend/build')));
-
-// catch-all route: send any other requests to the react index.html
-app.get('*', (req, res) => {
+// catch-all: send any non-api requests to the react app
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api')) {
+    return next();
+  }
   res.sendFile(path.join(__dirname, '../frontend/build/index.html'));
 });
 
