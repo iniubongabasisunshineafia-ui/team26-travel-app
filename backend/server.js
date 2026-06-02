@@ -2,15 +2,18 @@ const path = require('path');
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
-require('dotenv').config(); // 1. Load the .env file
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+require('dotenv').config();
 
 const app = express();
 
 app.use(cors({ origin: '*' }));
 app.use(express.json());
 
+const JWT_SECRET = process.env.JWT_SECRET || "akhuttrips_super_secret_key";
+
 // ─── DATABASE ────────────────────────────────────────────────────────────────
-// 2. Use the variable from your .env file instead of the long string
 const dbURI = process.env.MONGODB_URI; 
 
 mongoose
@@ -20,9 +23,16 @@ mongoose
 
 
 // ─── MODELS ──────────────────────────────────────────────────────────────────
+// upgraded user model for auth
 const User = mongoose.model(
   'User',
-  new mongoose.Schema({ name: { type: String, required: true } })
+  new mongoose.Schema({ 
+    name: { type: String, required: true },
+    username: { type: String, required: true, unique: true, lowercase: true },
+    age: { type: Number, required: true, min: 17 },
+    password: { type: String, required: true },
+    passwordHint: { type: String, required: true }
+  }, { timestamps: true })
 );
 
 const Trip = mongoose.model(
@@ -55,21 +65,55 @@ const Itinerary = mongoose.model(
   )
 );
 
-// ─── USER ROUTES ─────────────────────────────────────────────────────────────
-app.get('/api/users', async (req, res) => {
-  try { res.json(await User.find()); }
-  catch (e) { res.status(500).json({ error: e.message }); }
+// ─── USER ROUTES (AUTH) ──────────────────────────────────────────────────────
+app.post('/api/users/register', async (req, res) => {
+  try {
+    const { name, username, age, password, passwordHint } = req.body;
+    
+    if (age < 17) return res.status(400).json({ error: "you must be older than 16 to use this app." });
+    
+    const existingUser = await User.findOne({ username: username.toLowerCase() });
+    if (existingUser) return res.status(400).json({ error: "username is already taken." });
+
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(password, salt);
+
+    const newUser = await User.create({
+      name, username: username.toLowerCase(), age, password: hashedPassword, passwordHint
+    });
+
+    const token = jwt.sign({ id: newUser._id }, JWT_SECRET, { expiresIn: "30d" });
+    res.status(201).json({ token, user: { id: newUser._id, name: newUser.name, username: newUser.username } });
+  } catch (e) { 
+    res.status(500).json({ error: "server error during registration." }); 
+  }
 });
 
-app.post('/api/users/add', async (req, res) => {
-  try { res.status(201).json(await User.create(req.body)); }
-  catch (e) { res.status(400).json({ error: e.message }); }
+app.post('/api/users/login', async (req, res) => {
+  try {
+    const { username, password } = req.body;
+    
+    const user = await User.findOne({ username: username.toLowerCase() });
+    if (!user) return res.status(400).json({ error: "account not found. check your username." });
+
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) return res.status(400).json({ error: `incorrect password. hint: ${user.passwordHint}` });
+
+    const token = jwt.sign({ id: user._id }, JWT_SECRET, { expiresIn: "30d" });
+    res.status(200).json({ token, user: { id: user._id, name: user.name, username: user.username } });
+  } catch (e) { 
+    res.status(500).json({ error: "server error during login." }); 
+  }
+});
+
+app.get('/api/users', async (req, res) => {
+  try { res.json(await User.find().select('-password -passwordHint')); }
+  catch (e) { res.status(500).json({ error: e.message }); }
 });
 
 app.delete('/api/users/:id', async (req, res) => {
   try {
     await User.findByIdAndDelete(req.params.id);
-    // Remove all expenses this person paid so debt math stays clean
     await Expense.deleteMany({ payer: req.params.id });
     res.sendStatus(200);
   }
@@ -137,10 +181,8 @@ app.delete('/api/itinerary/:id', async (req, res) => {
 });
 
 // ─── FRONTEND DEPLOYMENT ─────────────────────────────────────────────────────
-// serve frontend static files
 app.use(express.static(path.join(__dirname, '../frontend/build')));
 
-// catch-all: send any non-api requests to the react app
 app.use((req, res, next) => {
   if (req.path.startsWith('/api')) {
     return next();
