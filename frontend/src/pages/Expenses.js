@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 
-function Expenses({ API, activeTrip }) {
+function Expenses({ API, activeTrip, user }) {
   const [expenses, setExpenses] = useState([]);
   const [crew, setCrew]         = useState([]);
   const [desc, setDesc]         = useState('');
@@ -11,9 +11,11 @@ function Expenses({ API, activeTrip }) {
 
   // ── LOAD DATA ──────────────────────────────────────────────────────────────
   const load = useCallback(async () => {
+    if (!user) return;
     try {
+      // ONLY FETCH YOUR SPECIFIC CREW
       const [usersRes] = await Promise.all([
-        axios.get(`${API}/api/users`),
+        axios.get(`${API}/api/users/crew/${user.id}`),
       ]);
       setCrew(usersRes.data);
 
@@ -28,7 +30,7 @@ function Expenses({ API, activeTrip }) {
     } finally {
       setLoading(false);
     }
-  }, [API, activeTrip]);
+  }, [API, activeTrip, user]);
 
   useEffect(() => { load(); }, [load]);
 

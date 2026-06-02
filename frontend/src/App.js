@@ -109,7 +109,7 @@ function App() {
       </header>
 
       {page === 'dashboard' && <Dashboard API={API} activeTrip={activeTrip} refreshTrip={refreshTrip} user={user} />}
-      {page === 'expenses' && <Expenses API={API} activeTrip={activeTrip} />}
+      {page === 'expenses' && <Expenses API={API} activeTrip={activeTrip} user={user} />}
       {page === 'itinerary' && <Itinerary API={API} activeTrip={activeTrip} />}
 
       <nav className="nav">
