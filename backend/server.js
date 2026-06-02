@@ -26,10 +26,11 @@ const User = mongoose.model(
   'User',
   new mongoose.Schema({ 
     name: { type: String, required: true },
-    username: { type: String, required: true, unique: true, lowercase: true },
-    age: { type: Number, required: true, min: 17 },
-    password: { type: String, required: true },
-    passwordHint: { type: String, required: true }
+    username: { type: String, unique: true, sparse: true, lowercase: true }, // sparse lets dummy users exist without usernames
+    age: { type: Number, min: 17 },
+    password: { type: String },
+    passwordHint: { type: String },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' } // tags dummy friends to YOU
   }, { timestamps: true })
 );
 
@@ -37,7 +38,7 @@ const Trip = mongoose.model(
   'Trip',
   new mongoose.Schema({ 
     title: { type: String, required: true },
-    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true } // tie trip to user
+    owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }
   }, { timestamps: true })
 );
 
@@ -66,7 +67,7 @@ const Itinerary = mongoose.model(
   )
 );
 
-// ─── USER ROUTES (AUTH) ──────────────────────────────────────────────────────
+// ─── USER ROUTES (AUTH & CREW) ───────────────────────────────────────────────
 app.post('/api/users/register', async (req, res) => {
   try {
     const { name, username, age, password, passwordHint } = req.body;
@@ -90,7 +91,7 @@ app.post('/api/users/login', async (req, res) => {
   try {
     const { username, password } = req.body;
     const user = await User.findOne({ username: username.toLowerCase() });
-    if (!user) return res.status(400).json({ error: "account not found. check your username." });
+    if (!user || !user.password) return res.status(400).json({ error: "account not found." });
 
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) return res.status(400).json({ error: `incorrect password. hint: ${user.passwordHint}` });
@@ -100,9 +101,22 @@ app.post('/api/users/login', async (req, res) => {
   } catch (e) { res.status(500).json({ error: "server error during login." }); }
 });
 
-app.get('/api/users', async (req, res) => {
-  try { res.json(await User.find().select('-password -passwordHint')); }
-  catch (e) { res.status(500).json({ error: e.message }); }
+// NEW: Only get YOU and the dummy friends YOU created
+app.get('/api/users/crew/:ownerId', async (req, res) => {
+  try {
+    const crew = await User.find({
+      $or: [{ _id: req.params.ownerId }, { createdBy: req.params.ownerId }]
+    }).select('-password -passwordHint');
+    res.json(crew);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// NEW: Add a dummy friend tagged to you
+app.post('/api/users/add', async (req, res) => {
+  try {
+    const newMember = await User.create({ name: req.body.name, createdBy: req.body.owner });
+    res.status(201).json(newMember);
+  } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
 app.delete('/api/users/:id', async (req, res) => {
@@ -114,7 +128,6 @@ app.delete('/api/users/:id', async (req, res) => {
 });
 
 // ─── TRIP ROUTES ─────────────────────────────────────────────────────────────
-// ONLY get trips for the logged-in user
 app.get('/api/trips/user/:userId', async (req, res) => {
   try { res.json(await Trip.find({ owner: req.params.userId }).sort({ createdAt: -1 })); }
   catch (e) { res.status(500).json({ error: e.message }); }

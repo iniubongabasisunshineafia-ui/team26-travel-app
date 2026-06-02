@@ -15,8 +15,8 @@ function Dashboard({ API, activeTrip, refreshTrip, user }) {
     if (!user) return;
     try {
       const [usersRes, tripsRes] = await Promise.all([
-        axios.get(`${API}/api/users`),
-        axios.get(`${API}/api/trips/user/${user.id}`) // only load trips for this user
+        axios.get(`${API}/api/users/crew/${user.id}`), // ONLY FETCH YOUR CREW
+        axios.get(`${API}/api/trips/user/${user.id}`)
       ]);
 
       const users    = usersRes.data;
@@ -55,13 +55,25 @@ function Dashboard({ API, activeTrip, refreshTrip, user }) {
     e.preventDefault();
     if (!newTrip.trim()) return;
     try {
-      // tag the trip with the user's id
       await axios.post(`${API}/api/trips/add`, { title: newTrip.trim(), owner: user.id });
       setNewTrip('');
       await refreshTrip();
       await load();
     } catch (err) {
       alert('failed to add trip. is your server running?');
+    }
+  };
+
+  const handleAddMember = async (e) => {
+    e.preventDefault();
+    if (!newMember.trim()) return;
+    try {
+      // SEND YOUR USER ID TO TAG THE FRIEND
+      await axios.post(`${API}/api/users/add`, { name: newMember.trim(), owner: user.id });
+      setNewMember('');
+      load();
+    } catch (err) {
+      alert('failed to add member. is your server running?');
     }
   };
 
@@ -72,19 +84,12 @@ function Dashboard({ API, activeTrip, refreshTrip, user }) {
     await load();
   };
 
-  const handleAddMember = async (e) => {
-    e.preventDefault();
-    if (!newMember.trim()) return;
-    try {
-      await axios.post(`${API}/api/users/add`, { name: newMember.trim() });
-      setNewMember('');
-      load();
-    } catch (err) {
-      alert('failed to add member. is your server running?');
-    }
-  };
-
   const handleRemoveMember = async (id) => {
+    // block them from deleting themselves!
+    if (id === user.id) {
+      alert("you can't delete yourself from the crew!");
+      return;
+    }
     await axios.delete(`${API}/api/users/${id}`);
     load();
   };
