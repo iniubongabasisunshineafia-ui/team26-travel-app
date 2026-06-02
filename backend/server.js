@@ -1,3 +1,4 @@
+const path = require('path');
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
@@ -143,6 +144,14 @@ app.use(express.static(path.join(__dirname, 'frontend/build')));
 // Remove the app.get('(.*)', ...) block entirely and use this instead:
 app.get(/.*/, (req, res) => {
   res.sendFile(path.join(__dirname, 'frontend/build', 'index.html'));
+});
+
+// serve frontend static files
+app.use(express.static(path.join(__dirname, '../frontend/build')));
+
+// catch-all route: send any other requests to the react index.html
+app.get('*', (req, res) => {
+  res.sendFile(path.join(__dirname, '../frontend/build/index.html'));
 });
 
 // ─── START ───────────────────────────────────────────────────────────────────
