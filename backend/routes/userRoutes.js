@@ -1,4 +1,4 @@
-const express = require("express");
+require('dotenv').config();const express = require("express");
 const router = express.Router();
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -6,7 +6,7 @@ const User = require("../models/User");
 
 // secret key to generate VIP passes (tokens). 
 // (we will put a real one in render later, this fallback keeps it working right now)
-const JWT_SECRET = process.env.JWT_SECRET || "akhuttrips_super_secret_key";
+const JWT_SECRET = process.env.JWT_SECRET;
 
 // ── ROUTE 1: REGISTER A NEW USER ─────────────────────────────────────────────
 router.post("/register", async (req, res) => {
