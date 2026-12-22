@@ -11,7 +11,7 @@ const app = express();
 app.use(cors({ origin: '*' }));
 app.use(express.json());
 
-const JWT_SECRET = process.env.JWT_SECRET || "akhuttrips_super_secret_key";
+const JWT_SECRET = process.env.JWT_SECRET;
 
 // ─── DATABASE ────────────────────────────────────────────────────────────────
 const dbURI = process.env.MONGODB_URI; 
